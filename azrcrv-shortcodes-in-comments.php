@@ -2,16 +2,16 @@
 /**
  * ------------------------------------------------------------------------------
  * Plugin Name:		Shortcodes in Comments
- * Description:		Allows shortcodes to be used in comments
- * Version:			1.2.6
+ * Description:		Allows an admin-defined allow-list of shortcodes to be expanded in comments.
+ * Version:			2.0.0
  * Requires CP:		1.0
- * Requires PHP:	7.4
+ * Requires PHP:	8.2
  * Author:			azurecurve
  * Author URI:		https://development.azurecurve.co.uk/classicpress-plugins/
  * Plugin URI:		https://development.azurecurve.co.uk/classicpress-plugins/shortcodes-in-comments/
  * Donate link:		https://development.azurecurve.co.uk/support-development/
- * Text Domain:		shortcodes-in-comments
- * Domain Path:		/languages
+ * Text Domain:		azrcrv-sic
+ * Domain Path:		/assets/languages
  * License:			GPLv2 or later
  * License URI:		http://www.gnu.org/licenses/gpl-2.0.html
  * ------------------------------------------------------------------------------
@@ -22,440 +22,100 @@
  * ------------------------------------------------------------------------------
  */
 
-// Prevent direct access.
-if (!defined('ABSPATH')){
+/**
+ * Declare the Namespace.
+ */
+namespace azurecurve\ShortcodesInComments;
+
+/**
+ * Prevent direct access.
+ */
+if ( ! defined( 'ABSPATH' ) ) {
 	die();
 }
 
-// include plugin menu
-require_once(dirname( __FILE__).'/pluginmenu/menu.php');
-add_action('admin_init', 'azrcrv_create_plugin_menu_sic');
+/**
+ * Define constants.
+ */
+const DEVELOPER_SHORTNAME = 'azurecurve';
+const DEVELOPER_NAME      = DEVELOPER_SHORTNAME . ' | Development';
+const DEVELOPER_RAW_LINK  = 'https://development.azurecurve.co.uk/classicpress-plugins/';
+const DEVELOPER_LINK      = '<a href="' . DEVELOPER_RAW_LINK . '">' . DEVELOPER_NAME . '</a>';
 
-// include update client
-require_once(dirname(__FILE__).'/libraries/updateclient/UpdateClient.class.php');
+const PLUGIN_NAME       = 'Shortcodes in Comments';
+const PLUGIN_SHORT_SLUG = 'shortcodes-in-comments';
+const PLUGIN_SLUG       = 'azrcrv-' . PLUGIN_SHORT_SLUG;
+const PLUGIN_HYPHEN     = 'azrcrv-sic';
+const PLUGIN_UNDERSCORE = 'azrcrv_sic';
+const PLUGIN_FILE       = __FILE__;
+
+// Option name under which the allowed-shortcodes settings are stored (see
+// includes/functions-settings.php). Left as the same literal value
+// ('azrcrv-sic') used by the pre-2.0.0 plugin so upgrading keeps an
+// existing allow-list without any migration step.
+const SETTINGS_OPTION_NAME = PLUGIN_HYPHEN;
 
 /**
- * Setup actions and filters.
+ * Load the remote update client, which integrates with azurecurve's own
+ * Update Manager server so this plugin updates the same way as the rest of
+ * the azurecurve plugin family.
  *
- * @since 1.0.0
- *
+ * NOTE: per the upgrade PRD, this file is left completely untouched - it
+ * already self-registers via UpdateClient::get_instance() under this same
+ * namespace at the bottom of the file, exactly as it did before this
+ * upgrade.
  */
-// add actions
-add_action('admin_menu', 'azrcrv_sic_create_admin_menu');
-add_action('admin_post_azrcrv_sic_save_options', 'azrcrv_sic_save_options');
-add_action('network_admin_menu', 'azrcrv_sic_create_network_admin_menu');
-add_action('network_admin_edit_azrcrv_sic_save_network_options', 'azrcrv_sic_save_network_options');
-add_action('plugins_loaded', 'azrcrv_sic_load_languages');
-
-// add filters
-add_filter('plugin_action_links', 'azrcrv_sic_add_plugin_action_link', 10, 2);
-add_filter('comments_template', 'azrcrv_sic_remove_unallowed_shortcodes');
-add_filter('comment_text', 'do_shortcode');
-add_filter('dynamic_sidebar', 'azrcrv_sic_restore_all_shortcodes');
-add_filter('codepotent_update_manager_image_path', 'azrcrv_sic_custom_image_path');
-add_filter('codepotent_update_manager_image_url', 'azrcrv_sic_custom_image_url');
+require_once dirname( PLUGIN_FILE ) . '/libraries/updateclient/UpdateClient.class.php';
 
 /**
- * Load language files.
- *
- * @since 1.0.0
- *
+ * Load activation/deactivation functions.
  */
-function azrcrv_sic_load_languages() {
-    $plugin_rel_path = basename(dirname(__FILE__)).'/languages';
-    load_plugin_textdomain('shortcodes-in-comments', false, $plugin_rel_path);
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/functions-activation.php';
 
 /**
- * Custom plugin image path.
- *
- * @since 1.2.0
- *
+ * Load settings (per-site allowed-shortcodes) functions.
  */
-function azrcrv_sic_custom_image_path($path){
-    if (strpos($path, 'azrcrv-shortcodes-in-comments') !== false){
-        $path = plugin_dir_path(__FILE__).'assets/pluginimages';
-    }
-    return $path;
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/functions-settings.php';
 
 /**
- * Custom plugin image url.
- *
- * @since 1.2.0
- *
+ * Load the filter that actually restricts and expands shortcodes in
+ * comments, based on the saved settings.
  */
-function azrcrv_sic_custom_image_url($url){
-    if (strpos($url, 'azrcrv-shortcodes-in-comments') !== false){
-        $url = plugin_dir_url(__FILE__).'assets/pluginimages';
-    }
-    return $url;
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/functions-shortcodes.php';
 
 /**
- * Get options including defaults.
- *
- * @since 1.2.0
- *
+ * Load admin menu functions.
  */
-function azrcrv_sic_get_option($option_name){
- 
-	$defaults = array(
-						'allowed-shortcodes' => 'b,i,u,center,centre,strike,quote,color,size,img,url,link,ol,ul,li,code',
-					);
-
-	$options = get_option($option_name, $defaults);
-
-	$options = wp_parse_args($options, $defaults);
-
-	return $options;
-
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/functions-menu.php';
 
 /**
- * Add Shortcodes in Comments action link on plugins page.
- *
- * @since 1.0.0
- *
+ * Load custom plugin icon/banner path functions, used by Update Manager.
  */
-function azrcrv_sic_add_plugin_action_link($links, $file){
-	static $this_plugin;
-
-	if (!$this_plugin){
-		$this_plugin = plugin_basename(__FILE__);
-	}
-
-	if ($file == $this_plugin){
-		$settings_link = '<a href="'.admin_url('admin.php?page=azrcrv-sic').'"><img src="'.plugins_url('/pluginmenu/images/logo.svg', __FILE__).'" style="padding-top: 2px; margin-right: -5px; height: 16px; width: 16px;" alt="azurecurve" />'.esc_html__('Settings' ,'shortcodes-in-comments').'</a>';
-		array_unshift($links, $settings_link);
-	}
-
-	return $links;
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/functions-plugin-images.php';
 
 /**
- * Add to plugin menu.
- *
- * @since 1.0.0
- *
+ * Load the shared azurecurve cross-plugin menu: populates this plugin's
+ * entry into the shared directory of azurecurve plugins, and (if not
+ * already added by another azurecurve plugin on this site) registers the
+ * shared top-level "azurecurve" admin menu page that lists them all. This
+ * plugin is reachable only via that shared menu, not its own top-level
+ * ClassicPress admin menu page.
  */
-function azrcrv_sic_create_admin_menu(){
-	//global $admin_page_hooks;
-	
-	add_submenu_page("azrcrv-plugin-menu"
-						,esc_html__("Shortcodes in Comments Settings", "shortcodes-in-comments")
-						,esc_html__("Shortcodes in Comments", "shortcodes-in-comments")
-						,'manage_options'
-						,'azrcrv-sic'
-						,'azrcrv_sic_settings');
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/azurecurve-menu-populate.php';
+require_once dirname( PLUGIN_FILE ) . '/includes/azurecurve-menu-display.php';
 
 /**
- * Display Settings page.
- *
- * @since 1.0.0
- *
+ * Load admin script/style enqueue functions.
  */
-function azrcrv_sic_settings(){
-	if (!current_user_can('manage_options')){
-		$error = new WP_Error('not_found', esc_html__('You do not have sufficient permissions to access this page.' , 'shortcodes-in-comments'), array('response' => '200'));
-		if(is_wp_error($error)){
-			wp_die($error, '', $error->get_error_data());
-		}
-	}
-	
-	// Retrieve plugin configuration options from database
-	$options = get_option('azrcrv-sic');
-	?>
-	
-	<div id="azrcrv-sic-general" class="wrap">
-		<fieldset>
-			<h1>
-				<?php
-					echo '<a href="https://development.azurecurve.co.uk/classicpress-plugins/"><img src="'.plugins_url('/pluginmenu/images/logo.svg', __FILE__).'" style="padding-right: 6px; height: 20px; width: 20px;" alt="azurecurve" /></a>';
-					esc_html_e(get_admin_page_title());
-				?>
-			</h1>
-			<?php if(isset($_GET['settings-updated'])){ ?>
-				<div class="notice notice-success is-dismissible">
-					<p><strong><?php esc_html_e('Settings have been saved.', 'shortcodes-in-comments'); ?></strong></p>
-				</div>
-			<?php } ?>
-			
-			<form method="post" action="admin-post.php">
-				<input type="hidden" name="action" value="azrcrv_sic_save_options" />
-				<input name="page_options" type="hidden" value="use-network,allowed-shortcodes" />
-				
-				<!-- Adding security through hidden referrer field -->
-				<?php wp_nonce_field('azrcrv-sic', 'azrcrv-sic-nonce'); ?>
-				
-				<table class="form-table">
-				
-				<tr><th scope="row" colspan=2>
-					<?php esc_html_e('This plugin allows shortcodes to be used in comments.', 'shortcodes-in-comments'); ?>
-				</th></tr>
-				
-				<?php
-					if (!get_site_option('azrcrv-sic')){
-				?>
-				<tr><th scope="row"><?php esc_html_e('Use Network Settings', 'shortcodes-in-comments'); ?></th><td>
-					<fieldset><legend class="screen-reader-text"><span>Use Network Settings</span></legend>
-					<label for="use-network"><input name="use-network" type="checkbox" id="use_network" value="1" <?php checked('1', $options['use-network']); ?> /><?php esc_html_e('Settings below will be ignored in preference of network settings', 'shortcodes-in-comments'); ?></label>
-					</fieldset>
-				</td></tr>
-				<?php
-				}
-				?>	
-				
-				<tr><th scope="row"><?php esc_html_e('Allowed Shortcodes', 'shortcodes-in-comments'); ?></th><td>
-					<textarea name="allowed-shortcodes" rows="10" cols="50" id="allowed-shortcodes" class="large-text code"><?php echo esc_textarea(stripslashes($options['allowed-shortcodes'])) ?></textarea>
-					<p class="description"><?php esc_html_e('Enter shortcodes, separated by commas, which are to be allowed in comments.', 'shortcodes-in-comments'); ?></em>
-					</p>
-				</td></tr>
-				
-				<tr><th scope="row">&nbsp;</th>
-				<td>
-					azurecurve <?php esc_html_e('has a sister plugin to this one which allows shortcodes to be used in widgets:', 'shortcodes-in-comments'); ?>
-					<ul class='azrcrv-plugin-index'>
-						<li>
-							<?php
-							if (azrcrv_sic_is_plugin_active('azrcrv-shortcodes-in-widgets/azrcrv-shortcodes-in-widgets.php')){
-								echo "<a href='admin.php?page=azrcrv-siw' class='azrcrv-plugin-index'>Shortcodes in Widgets</a>";
-							}else{
-								echo "<a href='https://development.azurecurve.co.uk/classicpress-plugins/shortcodes-in-widgets/' class='azrcrv-plugin-index'>Shortcodes in Widgets</a>";
-							}
-							?>
-						</li>
-					</ul>
-				</td></tr>
-				
-				</table>
-				
-				<input type="submit" value="<?php esc_html_e('Submit', 'shortcodes-in-comments'); ?>" class="button-primary"/>
-			</form>
-		</fieldset>
-	</div>
-	<?php
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/functions-scripts.php';
 
 /**
- * Save settings.
- *
- * @since 1.0.0
- *
+ * Load language functions.
  */
-function azrcrv_sic_save_options(){
-	// Check that user has proper security level
-	if (!current_user_can('manage_options')){
-		wp_die(esc_html__('You do not have permissions to perform this action', 'shortcodes-in-comments'));
-	}
-	// Check that nonce field created in configuration form is present
-	if (! empty($_POST) && check_admin_referer('azrcrv-sic', 'azrcrv-sic-nonce')){
-	
-		// Retrieve original plugin options array
-		$options = get_option('azrcrv-sic');
-		
-		$option_name = 'use-network';
-		if (isset($_POST[$option_name])){
-			$options[$option_name] = 1;
-		}else{
-			$options[$option_name] = 0;
-		}
-	
-		$option_name = 'allowed-shortcodes';
-		if (isset($_POST[$option_name])){
-			$options[$option_name] = implode("\n", array_map('sanitize_text_field', explode("\n", $_POST[$option_name])));
-		}
-		
-		// Store updated options array to database
-		update_option('azrcrv-sic', $options);
-		
-		// Redirect the page to the configuration form that was processed
-		wp_redirect(add_query_arg('page', 'azrcrv-sic&settings-updated', admin_url('admin.php')));
-		exit;
-	}
-}
+require_once dirname( PLUGIN_FILE ) . '/includes/functions-language.php';
 
 /**
- * Add to Network menu.
- *
- * @since 1.0.0
- *
+ * Load setup of activation/deactivation hooks, actions and filters. This is
+ * required last, since it references functions declared in the files above.
  */
-function azrcrv_sic_create_network_admin_menu(){
-	if (function_exists('is_multisite') && is_multisite()){
-		add_submenu_page(
-						'settings.php'
-						,esc_html__("Shortcodes in Comments Settings", "shortcodes-in-comments")
-						,esc_html__("Shortcodes in Comments", "shortcodes-in-comments")
-						,'manage_network_options'
-						,'azrcrv-sic'
-						,'azrcrv_sic_network_settings'
-						);
-	}
-}
-
-/**
- * Display network settings.
- *
- * @since 1.0.0
- *
- */
-function azrcrv_sic_network_settings(){
-	if (!current_user_can('manage_options')){
-		$error = new WP_Error('not_found', esc_html__('You do not have sufficient permissions to access this page.' , 'azrcrv-rssf'), array('response' => '200'));
-		if(is_wp_error($error)){
-			wp_die($error, '', $error->get_error_data());
-		}
-	}
-	
-	// Retrieve plugin configuration options from database
-	$options = get_site_option('azrcrv-sic');
-	?>
-	
-	<div id="azrcrv-sic-general" class="wrap">
-		<fieldset>
-			<h1>
-				<?php
-					echo '<a href="https://development.azurecurve.co.uk/classicpress-plugins/"><img src="'.plugins_url('/pluginmenu/images/logo.svg', __FILE__).'" style="padding-right: 6px; height: 20px; width: 20px;" alt="azurecurve" /></a>';
-					esc_html_e(get_admin_page_title());
-				?>
-			</h1>
-			<?php if(isset($_GET['settings-updated'])){ ?>
-				<div class="notice notice-success is-dismissible">
-					<p><strong><?php esc_html_e('Settings have been saved.', 'shortcodes-in-comments'); ?></strong></p>
-				</div>
-			<?php } ?>
-			
-			<form method="post" action="admin-post.php">
-				<input type="hidden" name="action" value="azrcrv_sic_save_network_options" />
-				<input name="page_options" type="hidden" value="allowed-shortcodes" />
-				
-				<!-- Adding security through hidden referrer field -->
-				<?php wp_nonce_field('azrcrv-sic', 'azrcrv-sic-nonce'); ?>
-				
-				<table class="form-table">
-				
-				<tr><th scope="row" colspan=2>
-					<?php esc_html_e('This plugin allows shortcodes to be used in comments.', 'shortcodes-in-comments'); ?>
-				</th></tr>
-				
-				<tr><th scope="row"><?php esc_html_e('Allowed Shortcodes', 'shortcodes-in-comments'); ?></th><td>
-					<textarea name="allowed-shortcodes" rows="10" cols="50" id="allowed-shortcodes" class="large-text code"><?php echo esc_textarea(stripslashes($options['allowed-shortcodes'])) ?></textarea>
-					<p class="description"><?php esc_html_e('Enter shortcodes, separated by commas, which are to be allowed in comments.', 'shortcodes-in-comments'); ?></em>
-					</p>
-				</td></tr>
-				
-				<tr><th scope="row" colspan=2>
-					azurecurve <?php esc_html_e('has a sister plugin to this one which allows shortcodes to be used in widgets:', 'shortcodes-in-comments'); ?>
-					<ul class='azrcrv-plugin-index'>
-						<li>
-							<?php
-							if (azrcrv_sic_is_plugin_active('azrcrv-shortcodes-in-widgets/azrcrv-shortcodes-in-widgets.php')){
-								echo "<a href='admin.php?page=azrcrv-sic' class='azrcrv-plugin-index'>Shortcodes in Widgets</a>";
-							}else{
-								echo "<a href='https://development.azurecurve.co.uk/classicpress-plugins/shortcodes-in-widgets/' class='azrcrv-plugin-index'>Shortcodes in Widgets</a>";
-							}
-							?>
-						</li>
-					</ul>
-				</th></tr>
-				
-				<input type="submit" value="Save Changes" class="button-primary"/>
-			</form>
-		</fieldset>
-	</div>
-	<?php
-}
-
-/**
- * Save network settings.
- *
- * @since 1.0.0
- *
- */
-function azrcrv_sic_save_network_options(){     
-	if(!current_user_can('manage_network_options')){
-		wp_die(esc_html__('You do not have permissions to perform this action', 'shortcodes-in-comments'));
-	}
-	
-	if (! empty($_POST) && check_admin_referer('azrcrv-sic', 'azrcrv-sic-nonce')){
-		// Retrieve original plugin options array
-		$options = get_site_option('azrcrv-sic');
-	
-		$option_name = 'allowed-shortcodes';
-		if (isset($_POST[$option_name])){
-			$options[$option_name] = implode("\n", array_map('sanitize_text_field', explode("\n", $_POST[$option_name])));
-		}
-		
-		update_site_option('azrcrv-sic', $options);
-
-		wp_redirect(network_admin_url('settings.php?page=azrcrv-sic&settings-updated'));
-		exit;  
-	}
-}
-
-/**
- * Check if function active (included due to standard function failing due to order of load).
- *
- * @since 1.0.0
- *
- */
-function azrcrv_sic_is_plugin_active($plugin){
-    return in_array($plugin, (array) get_option('active_plugins', array()));
-}
-
-/**
- * Remove shortcodes which haven't been allowed.
- *
- * @since 1.0.0
- *
- */
-function azrcrv_sic_remove_unallowed_shortcodes(){
-	// get registered shortcodes
-	global $shortcode_tags;
-	// create temp global shortcodes variable
-	global $azrcrv_sic_shortcode_tags;
-	// backup registered shortcodes into temp global shortcodes variable
-	$azrcrv_sic_shortcode_tags = $shortcode_tags;
-	
-	// get site options
-	$options = get_option('azrcrv-sic');
-	if (isset($options['use-network']) AND $options['use-network'] == 1){
-		// if using network options, get network options
-		$options = get_site_option('azrcrv-sic');
-	}
-	
-	//explode allowed-shortcodes from options into array
-	if ( $options and $options['allowed-shortcodes']) {
-		$allowed_shortcodes = explode(',', $options['allowed-shortcodes']);
-		// loop through registered shortcodes
-		foreach ($shortcode_tags as $shortcode => $func){
-			// check if shortcode is allowed
-			if (!in_array($shortcode, $allowed_shortcodes)){
-				// if shortcode not allowed, remove it
-				remove_shortcode($shortcode);
-			}
-		}
-	}
-
-}
-
-/**
- * Restore registered shortcodes; called after comments, but before sidebar is displayed
- *
- * @since 1.0.0
- *
- */
-function azrcrv_sic_restore_all_shortcodes() {
-	
-	global $shortcode_tags;
-	global $azrcrv_sic_shortcode_tags;
-
-	if (!empty($azrcrv_sic_shortcode_tags)) {
-		$shortcode_tags = $azrcrv_sic_shortcode_tags;
-		unset($azrcrv_sic_restore_all_shortcodes);
-	}
-}
-
-?>
+require_once dirname( PLUGIN_FILE ) . '/includes/setup.php';
